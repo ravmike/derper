@@ -68,6 +68,10 @@ jobs:
       - name: Make the package public
         env:
           GH_TOKEN: ${{ github.token }}
+        # GitHub Actions installation tokens cannot call the personal-account
+        # package visibility endpoint. Publishing remains successful; a
+        # maintainer with write:packages sets public visibility once locally.
+        continue-on-error: true
         run: gh api --method PATCH "/user/packages/container/derper" -f visibility=public
 
       - name: Install Cosign
