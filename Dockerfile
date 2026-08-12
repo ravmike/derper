@@ -8,6 +8,7 @@ ARG RUNTIME_IMAGE=alpine:3.22@sha256:14358309a308569c32bdc37e2e0e9694be33a9d99e6
 ARG TAILSCALE_TAG=v1.102.2
 ARG TAILSCALE_REVISION=eb67e5dcbe145d63e1128b9b4b630f8a82da101f
 ARG TAILSCALE_VERSION=1.102.2
+ARG TAILSCALE_SOURCE_SHA256=610de6afb173c1127f7ba5cf434931cbf45d2c28b964aad743b2a48b44806a21
 
 FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS build
 
@@ -16,22 +17,21 @@ ARG TARGETARCH
 ARG TAILSCALE_TAG
 ARG TAILSCALE_REVISION
 ARG TAILSCALE_VERSION
+ARG TAILSCALE_SOURCE_SHA256
 
 ENV CGO_ENABLED=0 \
     GOTOOLCHAIN=local \
     GOFLAGS="-trimpath -buildvcs=false"
 
-RUN apk add --no-cache git
-
 WORKDIR /src
 
-# Fetch the annotated upstream tag and assert its peeled commit. This rejects a
-# moved tag instead of silently building a different DERP version.
-RUN git init . \
-    && git remote add origin https://github.com/tailscale/tailscale.git \
-    && git fetch --depth=1 origin "refs/tags/${TAILSCALE_TAG}:refs/tags/${TAILSCALE_TAG}" \
-    && git checkout --detach "${TAILSCALE_TAG}^{commit}" \
-    && test "$(git rev-parse HEAD)" = "${TAILSCALE_REVISION}"
+# BuildKit verifies the immutable commit archive before it reaches the build.
+# This also keeps a mutable Alpine `git` package out of the supply chain.
+ADD --checksum=sha256:${TAILSCALE_SOURCE_SHA256} \
+    https://github.com/tailscale/tailscale/archive/${TAILSCALE_REVISION}.tar.gz \
+    /tmp/tailscale.tar.gz
+RUN tar -xzf /tmp/tailscale.tar.gz --strip-components=1 \
+    && rm /tmp/tailscale.tar.gz
 
 # Exercise the upstream package before producing each platform binary.
 RUN --mount=type=cache,target=/root/.cache/go-build \
@@ -62,10 +62,10 @@ LABEL org.opencontainers.image.title="DERP server" \
       io.ravmike.derper.upstream.revision="${TAILSCALE_REVISION}" \
       io.ravmike.derper.upstream.binary-version="${TAILSCALE_VERSION}"
 
-RUN apk add --no-cache ca-certificates \
-    && mkdir -p /var/lib/derper/certs /usr/share/licenses/derper
+RUN mkdir -p /etc/ssl/certs /var/lib/derper/certs /usr/share/licenses/derper
 
 COPY --from=build /out/derper /usr/local/bin/derper
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY entrypoint.sh /usr/local/bin/entrypoint
 COPY LICENSE NOTICE /usr/share/licenses/derper/
 
