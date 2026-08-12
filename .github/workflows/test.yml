@@ -28,4 +28,4 @@ jobs:
         run: |
           docker buildx build --platform linux/amd64 --load --provenance=false --tag local/derper:test .
           test "$(docker run --rm local/derper:test --version)" = "1.102.2"
-          test "$(docker image inspect --format '{{ index .Config.Labels \"io.ravmike.derper.upstream.revision\" }}' local/derper:test)" = "eb67e5dcbe145d63e1128b9b4b630f8a82da101f"
+          test "$(docker image inspect --format '{{ index .Config.Labels "io.ravmike.derper.upstream.revision" }}' local/derper:test)" = "eb67e5dcbe145d63e1128b9b4b630f8a82da101f"
