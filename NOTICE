@@ -1,0 +1,13 @@
+This image distributes the Tailscale DERP server binary built from:
+
+  upstream repository: https://github.com/tailscale/tailscale
+  upstream tag:        v1.102.2
+  upstream commit:     eb67e5dcbe145d63e1128b9b4b630f8a82da101f
+
+Tailscale source and the DERP binary are licensed under BSD-3-Clause. The
+complete license is included in LICENSE and in the image at
+/usr/share/licenses/derper/LICENSE.
+
+The Docker packaging and compatibility entrypoint in this repository are also
+made available under BSD-3-Clause. This project is not affiliated with or
+endorsed by Tailscale Inc.

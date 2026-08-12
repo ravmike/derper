@@ -1,0 +1,79 @@
+name: Release image
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Repository tag to publish (only v1.102.2 is supported)
+        required: true
+        default: v1.102.2
+        type: string
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+  RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  UPSTREAM_VERSION: 1.102.2
+
+permissions:
+  contents: read
+  id-token: write
+  packages: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Verify the release contract
+        run: |
+          make test
+          make verify-upstream
+          test "${GITHUB_REF_TYPE}" = tag || test "${GITHUB_EVENT_NAME}" = workflow_dispatch
+          test "${RELEASE_TAG}" = v1.102.2
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build and publish platform images
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          provenance: mode=max
+          sbom: true
+          tags: |
+            ${{ env.IMAGE }}:${{ env.RELEASE_TAG }}
+            ${{ env.IMAGE }}:${{ env.UPSTREAM_VERSION }}
+            ${{ env.IMAGE }}:latest
+          labels: |
+            org.opencontainers.image.created=${{ github.event.repository.updated_at }}
+            io.ravmike.derper.packaging.revision=${{ github.sha }}
+
+      - name: Make the package public
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method PATCH "/user/packages/container/derper" -f visibility=public
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@v3
+
+      - name: Keylessly sign the immutable manifest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "${IMAGE}@${DIGEST}"
